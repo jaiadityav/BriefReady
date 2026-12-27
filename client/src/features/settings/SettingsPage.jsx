@@ -1,8 +1,9 @@
-import React from 'react';
-import { Settings, Server, Info } from 'lucide-react';
+import React, { useState } from 'react';
+import { Settings, Server, Info, Activity, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import Card from '../../components/ui/Card.jsx';
 import Badge from '../../components/ui/Badge.jsx';
-import { getApiBaseUrl } from '../../services/api';
+import Button from '../../components/ui/Button.jsx';
+import { checkBackendHealth, getApiBaseUrl } from '../../services/api';
 import { ROUTES } from '../../app/routes';
 
 export default function SettingsPage({
@@ -11,6 +12,18 @@ export default function SettingsPage({
   onNavigate,
 }) {
   const apiBase = getApiBaseUrl();
+  const [healthState, setHealthState] = useState(null);
+  const [checkingHealth, setCheckingHealth] = useState(false);
+
+  const handleCheckHealth = async () => {
+    setCheckingHealth(true);
+    try {
+      const result = await checkBackendHealth();
+      setHealthState(result);
+    } finally {
+      setCheckingHealth(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -97,6 +110,47 @@ export default function SettingsPage({
             </p>
           </div>
         </div>
+
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          <Button variant="outline" size="sm" onClick={handleCheckHealth} disabled={checkingHealth}>
+            {checkingHealth ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                Checking…
+              </>
+            ) : (
+              <>
+                <Activity className="h-3.5 w-3.5 text-[#4F46E5]" aria-hidden="true" />
+                Test Backend Connection
+              </>
+            )}
+          </Button>
+          {healthState && (
+            <div
+              role="status"
+              className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                healthState.reachable
+                  ? healthState.aiConfigured
+                    ? 'border-green-200 bg-green-50 text-green-900'
+                    : 'border-amber-200 bg-amber-50 text-amber-900'
+                  : 'border-rose-200 bg-rose-50 text-rose-900'
+              }`}
+            >
+              {healthState.reachable ? (
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#16A34A]" aria-hidden="true" />
+              ) : (
+                <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#E11D48]" aria-hidden="true" />
+              )}
+              <span>
+                {healthState.reachable
+                  ? healthState.aiConfigured
+                    ? `Connected · ${healthState.provider || 'AI'} (${healthState.model || 'ready'})`
+                    : 'Backend reachable, but GEMINI_API_KEY is not set in server/.env yet.'
+                  : healthState.error}
+              </span>
+            </div>
+          )}
+        </div>
       </Card>
 
       {/* About & Honest Data Handling */}
@@ -108,7 +162,7 @@ export default function SettingsPage({
           </h2>
         </div>
         <p className="text-sm leading-relaxed text-[#64748B]">
-          BriefReady 2.0 is CODE STORM&apos;s evidence-grounded requirement discovery platform for CodeWarriors India 2026. Client requests submitted for analysis are sent directly to the configured <code className="text-xs">/api/analyze</code> backend. Edited brief text stays in your current browser session memory and is not persisted to a database or user account.
+          BriefReady 2.0 is CODE STORM&apos;s evidence-grounded requirement discovery platform for CodeWarriors India 2026. Client requests submitted for analysis are sent directly to the configured <code className="text-xs">/api/analyze</code> backend (where API keys remain protected on the server). Saved projects, active working drafts, and version snapshots are persisted locally in your browser via <code className="text-xs">localStorage</code> — they are not uploaded to a cloud database.
         </p>
         <div className="pt-1">
           <button

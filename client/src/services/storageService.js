@@ -23,6 +23,7 @@ export const DEFAULT_LOCAL_DRAFTS = {
   acknowledgedRisks: {},
   acceptanceDrafts: {},
   testCases: {},
+  suggestionDecisions: {},
   baselineSnapshot: null,
 };
 
@@ -136,6 +137,12 @@ export function normalizeLocalDrafts(raw) {
       typeof src.testCases === 'object' &&
       !Array.isArray(src.testCases)
         ? { ...src.testCases }
+        : {},
+    suggestionDecisions:
+      src.suggestionDecisions &&
+      typeof src.suggestionDecisions === 'object' &&
+      !Array.isArray(src.suggestionDecisions)
+        ? { ...src.suggestionDecisions }
         : {},
     baselineSnapshot:
       src.baselineSnapshot &&

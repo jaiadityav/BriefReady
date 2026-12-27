@@ -15,6 +15,12 @@ export function formatBriefForCopy(brief) {
   const questions = Array.isArray(brief.clientQuestions) ? brief.clientQuestions : [];
   const deliverables = Array.isArray(brief.deliverables) ? brief.deliverables : [];
   const assumptions = Array.isArray(brief.assumptions) ? brief.assumptions : [];
+  const suggestedRequirements = Array.isArray(brief.suggestedRequirements)
+    ? brief.suggestedRequirements
+    : [];
+  const doNotAssume = Array.isArray(brief.doNotAssume) ? brief.doNotAssume : [];
+  const contradictions = Array.isArray(brief.contradictions) ? brief.contradictions : [];
+  const developerRisks = Array.isArray(brief.developerRisks) ? brief.developerRisks : [];
   const acceptanceCriteria = Array.isArray(brief.acceptanceCriteria)
     ? brief.acceptanceCriteria
     : [];
@@ -59,9 +65,12 @@ export function formatBriefForCopy(brief) {
       const reason = req.reason?.trim() || 'No explanation provided.';
 
       lines.push(`- [${req.id}] ${title}`);
-      lines.push(`  Status: ${req.status}`);
+      lines.push(`  Status: ${req.status}${req.missingType ? ` (${req.missingType})` : ''}`);
       lines.push(`  Original Evidence: ${evidence}`);
       lines.push(`  Explanation: ${reason}`);
+      if (req.whyItMatters?.trim()) {
+        lines.push(`  Why It Matters: ${req.whyItMatters.trim()}`);
+      }
     });
     lines.push('');
   };
@@ -96,6 +105,45 @@ export function formatBriefForCopy(brief) {
       const statusLabel = d.done ? 'Completed' : 'Pending';
       const title = d.title?.trim() || 'Untitled deliverable';
       lines.push(`- ${marker} [${d.id}] ${title} — ${statusLabel}`);
+    });
+  }
+
+  if (suggestedRequirements.length > 0) {
+    lines.push('');
+    lines.push(`## AI Suggested Requirements — Not Client Confirmed (${suggestedRequirements.length})`);
+    suggestedRequirements.forEach((s, idx) => {
+      lines.push(`- [${s.id || `S${idx + 1}`}] ${s.title} (AI Suggestion${s.category ? ` · ${s.category}` : ''})`);
+      if (s.rationale) {
+        lines.push(`  Rationale: ${s.rationale}`);
+      }
+    });
+  }
+
+  if (contradictions.length > 0) {
+    lines.push('');
+    lines.push(`## Detected Contradictions (${contradictions.length})`);
+    contradictions.forEach((c, idx) => {
+      lines.push(`- [${c.id || `C${idx + 1}`}] ${c.title || 'Conflict'}: ${c.description || ''}`);
+      if (Array.isArray(c.conflictingStatements) && c.conflictingStatements.length > 0) {
+        lines.push(`  Conflicting Statements: ${c.conflictingStatements.map((s) => `"${s}"`).join(' vs ')}`);
+      }
+      if (c.clarificationQuestion) {
+        lines.push(`  Clarification Question: ${c.clarificationQuestion}`);
+      }
+    });
+  }
+
+  if (doNotAssume.length > 0) {
+    lines.push('');
+    lines.push(`## Do Not Assume (${doNotAssume.length})`);
+    doNotAssume.forEach((item) => lines.push(`- ${item}`));
+  }
+
+  if (developerRisks.length > 0) {
+    lines.push('');
+    lines.push(`## Developer Risks (${developerRisks.length})`);
+    developerRisks.forEach((rk, idx) => {
+      lines.push(`- [${rk.id || `RK${idx + 1}`}] ${rk.title} (${rk.severity || 'MEDIUM'}): ${rk.detail || ''}`);
     });
   }
 

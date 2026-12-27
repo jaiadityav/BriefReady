@@ -239,7 +239,9 @@ export default function EvidenceAuditPage({ analysis, localDrafts, onNavigate })
                       <strong>Verification service result:</strong>{' '}
                       {typeof req.verification === 'string'
                         ? req.verification
-                        : JSON.stringify(req.verification)}
+                        : req.verification.note
+                          ? `${req.verification.status || 'CHECKED'} — ${req.verification.note}`
+                          : JSON.stringify(req.verification)}
                     </div>
                   )}
 

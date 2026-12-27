@@ -25,6 +25,10 @@ export default function RequirementCard({ requirement, onUpdate }) {
   const StatusIcon = STATUS_ICONS[requirement.status] || HelpCircle;
   const hasEvidence = Boolean(requirement.evidence && requirement.evidence.trim());
   const priorityMeta = requirement.priority ? PRIORITY_META[requirement.priority] : null;
+  const verificationStatus =
+    requirement.verification && typeof requirement.verification === 'object'
+      ? requirement.verification.status
+      : null;
 
   const handleCopyQuote = async () => {
     const text = `[${requirement.id}] ${requirement.title || 'Requirement'} (${requirement.status})${
@@ -69,6 +73,31 @@ export default function RequirementCard({ requirement, onUpdate }) {
               }`}
             >
               Priority: {priorityMeta ? priorityMeta.label : requirement.priority}
+            </span>
+          )}
+          {requirement.confidence && (
+            <span
+              className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#4F46E5]"
+              title="AI classification confidence"
+            >
+              {requirement.confidence} confidence
+            </span>
+          )}
+          {requirement.missingType && requirement.status === 'MISSING' && (
+            <span
+              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                requirement.missingType === 'ESSENTIAL'
+                  ? 'border-rose-200 bg-rose-50 text-rose-700'
+                  : 'border-slate-200 bg-slate-50 text-slate-600'
+              }`}
+              title="Whether this unanswered decision blocks initial scoping"
+            >
+              {requirement.missingType === 'ESSENTIAL' ? 'Essential decision' : 'Optional detail'}
+            </span>
+          )}
+          {requirement.category && (
+            <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
+              {requirement.category}
             </span>
           )}
         </div>
@@ -174,6 +203,11 @@ export default function RequirementCard({ requirement, onUpdate }) {
                 {requirement.reason?.trim() || 'No explanation provided.'}
               </p>
             </div>
+            {requirement.whyItMatters && (
+              <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-xs text-slate-700">
+                <strong className="text-[#111827]">Why it matters:</strong> {requirement.whyItMatters}
+              </div>
+            )}
           </>
         )}
       </div>
@@ -186,6 +220,15 @@ export default function RequirementCard({ requirement, onUpdate }) {
             Original Client Evidence
           </span>
           <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#64748B]">
+            {verificationStatus === 'VERIFIED' ? (
+              <span className="rounded bg-green-100 px-1.5 py-0.5 text-[10px] font-semibold text-[#16A34A]">
+                Verified quote
+              </span>
+            ) : verificationStatus === 'UNVERIFIED' ? (
+              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-[#D97706]">
+                Unverified quote
+              </span>
+            ) : null}
             <Lock className="h-3 w-3" aria-hidden="true" />
             Read-only
           </span>

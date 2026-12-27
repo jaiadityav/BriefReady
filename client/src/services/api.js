@@ -1,5 +1,6 @@
 const ALLOWED_STATUSES = ['CONFIRMED', 'UNCLEAR', 'MISSING'];
-const DEFAULT_TIMEOUT_MS = 30000;
+const DEFAULT_TIMEOUT_MS = 35000;
+const MAX_REQUEST_TEXT_CHARS = 20000;
 
 /**
  * Custom error class with structured error codes for friendly UI display.
@@ -117,6 +118,18 @@ export function validateAnalysisResponse(payload, fallbackRequestText = '') {
     if (typeof item.priority === 'string' && item.priority.trim()) {
       itemObj.priority = item.priority.trim().toUpperCase();
     }
+    if (typeof item.confidence === 'string' && item.confidence.trim()) {
+      itemObj.confidence = item.confidence.trim().toUpperCase();
+    }
+    if (typeof item.category === 'string' && item.category.trim()) {
+      itemObj.category = item.category.trim();
+    }
+    if (typeof item.missingType === 'string' && item.missingType.trim()) {
+      itemObj.missingType = item.missingType.trim().toUpperCase();
+    }
+    if (typeof item.whyItMatters === 'string' && item.whyItMatters.trim()) {
+      itemObj.whyItMatters = item.whyItMatters.trim();
+    }
     if (typeof item.verification === 'string' && item.verification.trim()) {
       itemObj.verification = item.verification.trim();
     }
@@ -200,6 +213,18 @@ export function validateAnalysisResponse(payload, fallbackRequestText = '') {
   if (Array.isArray(payload.assumptions)) {
     normalized.assumptions = payload.assumptions.filter((a) => typeof a === 'string' && a.trim());
   }
+  if (Array.isArray(payload.doNotAssume)) {
+    normalized.doNotAssume = payload.doNotAssume.filter((a) => typeof a === 'string' && a.trim());
+  }
+  if (Array.isArray(payload.suggestedRequirements)) {
+    normalized.suggestedRequirements = payload.suggestedRequirements.filter(isPlainObject);
+  }
+  if (Array.isArray(payload.contradictions)) {
+    normalized.contradictions = payload.contradictions.filter(isPlainObject);
+  }
+  if (Array.isArray(payload.developerRisks)) {
+    normalized.developerRisks = payload.developerRisks.filter(isPlainObject);
+  }
   if (Array.isArray(payload.acceptanceCriteria)) {
     normalized.acceptanceCriteria = payload.acceptanceCriteria.filter(
       (a) => typeof a === 'string' || isPlainObject(a)
@@ -210,6 +235,9 @@ export function validateAnalysisResponse(payload, fallbackRequestText = '') {
   }
   if (isPlainObject(payload.impacts)) {
     normalized.impacts = payload.impacts;
+  }
+  if (isPlainObject(payload.meta)) {
+    normalized.meta = payload.meta;
   }
   if (typeof payload.approvalStatus === 'string' && payload.approvalStatus.trim()) {
     normalized.approvalStatus = payload.approvalStatus.trim();
@@ -224,7 +252,7 @@ export function validateAnalysisResponse(payload, fallbackRequestText = '') {
  */
 export async function analyzeRequest(
   requestText,
-  { fetchImpl = fetch, baseUrl, signal, timeoutMs = DEFAULT_TIMEOUT_MS } = {}
+  { fetchImpl = fetch, baseUrl, signal, timeoutMs = DEFAULT_TIMEOUT_MS, projectType } = {}
 ) {
   const cleanedText = typeof requestText === 'string' ? requestText.trim() : '';
 
@@ -234,8 +262,19 @@ export async function analyzeRequest(
     });
   }
 
+  if (cleanedText.length > MAX_REQUEST_TEXT_CHARS) {
+    throw new ApiError(
+      `Client request is too long (${cleanedText.length.toLocaleString()} characters). Please keep it under ${MAX_REQUEST_TEXT_CHARS.toLocaleString()} characters.`,
+      { code: 'VALIDATION_ERROR' }
+    );
+  }
+
   const resolvedBaseUrl = getApiBaseUrl(baseUrl);
   const endpoint = `${resolvedBaseUrl}/api/analyze`;
+  const requestBody =
+    typeof projectType === 'string' && projectType.trim()
+      ? { requestText: cleanedText, projectType: projectType.trim() }
+      : { requestText: cleanedText };
 
   const timeoutController = new AbortController();
   const timeoutId = setTimeout(() => timeoutController.abort(), timeoutMs);
@@ -259,7 +298,7 @@ export async function analyzeRequest(
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
-      body: JSON.stringify({ requestText: cleanedText }),
+      body: JSON.stringify(requestBody),
       signal: combinedSignal,
     });
   } catch (err) {
@@ -332,4 +371,62 @@ export async function analyzeRequest(
   return validateAnalysisResponse(parsedBody, cleanedText);
 }
 
-export { ALLOWED_STATUSES };
+/**
+ * Check GET /api/health to verify backend reachability and AI configuration status.
+ */
+export async function checkBackendHealth({
+  fetchImpl = fetch,
+  baseUrl,
+  timeoutMs = 5000,
+} = {}) {
+  const resolvedBaseUrl = getApiBaseUrl(baseUrl);
+  const endpoint = `${resolvedBaseUrl}/api/health`;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetchImpl(endpoint, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    const text = await response.text();
+    let parsed = null;
+    try {
+      parsed = text.trim() ? JSON.parse(text) : null;
+    } catch {
+      parsed = null;
+    }
+    if (!response.ok || !isPlainObject(parsed)) {
+      return {
+        reachable: response.ok,
+        aiConfigured: false,
+        status: response.status,
+        error: `Unexpected health response (HTTP ${response.status}).`,
+      };
+    }
+    return {
+      reachable: true,
+      aiConfigured: Boolean(parsed.aiConfigured),
+      provider: typeof parsed.provider === 'string' ? parsed.provider : '',
+      model: typeof parsed.model === 'string' ? parsed.model : '',
+      version: typeof parsed.version === 'string' ? parsed.version : '',
+      status: response.status,
+      error: '',
+    };
+  } catch (err) {
+    return {
+      reachable: false,
+      aiConfigured: false,
+      status: null,
+      error:
+        err?.name === 'AbortError'
+          ? 'Health check timed out.'
+          : `Unable to reach ${resolvedBaseUrl || '/api/health'}. Ensure the backend server is running.`,
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+export { ALLOWED_STATUSES, MAX_REQUEST_TEXT_CHARS };

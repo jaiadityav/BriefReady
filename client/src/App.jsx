@@ -223,6 +223,33 @@ export default function App() {
     });
   };
 
+  // Wire Ctrl+Z / Cmd+Z keyboard shortcut when not typing inside a form field
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.key.toLowerCase() !== 'z') {
+        return;
+      }
+      const tag = event.target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || event.target?.isContentEditable) {
+        return;
+      }
+      if (undoStack.length > 0) {
+        event.preventDefault();
+        handleUndo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [undoStack.length]);
+
+  const handleCancelAnalyze = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    setIsLoading(false);
+  };
+
   const handleAnalyze = async () => {
     if (isLoading) return;
     const trimmed = requestText.trim();
@@ -243,7 +270,10 @@ export default function App() {
 
     setIsLoading(true);
     try {
-      const result = await analyzeRequest(trimmed, { signal: controller.signal });
+      const result = await analyzeRequest(trimmed, {
+        signal: controller.signal,
+        projectType,
+      });
       const freshDrafts = normalizeLocalDrafts(DEFAULT_LOCAL_DRAFTS);
       freshDrafts.baselineSnapshot = cloneData(result);
       freshDrafts.intentEvents = [
@@ -477,6 +507,23 @@ export default function App() {
       ...prev,
       overallReviewNote: text,
     }));
+  };
+
+  // Local AI Suggestion triage (ACCEPT | CLARIFY | REJECT) — never mutates AI CONFIRMED classifications
+  const handleSetSuggestionDecision = (suggestionId, decision) => {
+    setLocalDrafts((prev) => {
+      const current = prev.suggestionDecisions?.[suggestionId] || '';
+      const next = { ...(prev.suggestionDecisions || {}) };
+      if (current === decision) {
+        delete next[suggestionId];
+      } else {
+        next[suggestionId] = decision;
+      }
+      return {
+        ...prev,
+        suggestionDecisions: next,
+      };
+    });
   };
 
   // Local Version History handlers
@@ -723,6 +770,7 @@ export default function App() {
               projectType={projectType}
               onProjectTypeChange={setProjectType}
               onSubmit={handleAnalyze}
+              onCancel={handleCancelAnalyze}
               onClear={handleClearInput}
               isLoading={isLoading}
               validationError={validationError}
@@ -760,6 +808,8 @@ export default function App() {
                 <AnalysisResults
                   analysis={analysis}
                   onUpdateRequirement={handleUpdateRequirement}
+                  suggestionDecisions={localDrafts?.suggestionDecisions || {}}
+                  onSetSuggestionDecision={handleSetSuggestionDecision}
                   activeFilter={activeFilter}
                   onFilterChange={setActiveFilter}
                   onOpenEvidenceAudit={() => navigate(ROUTES.EVIDENCE)}

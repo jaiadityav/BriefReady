@@ -31,6 +31,12 @@ export function buildBriefDocumentData(
   const questions = Array.isArray(analysis.clientQuestions) ? analysis.clientQuestions : [];
   const deliverables = Array.isArray(analysis.deliverables) ? analysis.deliverables : [];
   const assumptions = Array.isArray(analysis.assumptions) ? analysis.assumptions : [];
+  const suggestedRequirements = Array.isArray(analysis.suggestedRequirements)
+    ? analysis.suggestedRequirements
+    : [];
+  const doNotAssume = Array.isArray(analysis.doNotAssume) ? analysis.doNotAssume : [];
+  const contradictions = Array.isArray(analysis.contradictions) ? analysis.contradictions : [];
+  const developerRisks = Array.isArray(analysis.developerRisks) ? analysis.developerRisks : [];
   const acceptanceCriteria = Array.isArray(analysis.acceptanceCriteria)
     ? analysis.acceptanceCriteria
     : [];
@@ -84,6 +90,10 @@ export function buildBriefDocumentData(
     completedCount,
     remainingCount,
     assumptions,
+    suggestedRequirements,
+    doNotAssume,
+    contradictions,
+    developerRisks,
     acceptanceCriteria,
     localAcceptanceDrafts,
     localDecisions,
@@ -218,6 +228,44 @@ export function generatePdfBytes(analysis, options = {}) {
     }
   }
 
+  if (data.suggestedRequirements.length > 0) {
+    writeSectionTitle(`AI Suggested Requirements - Not Client Confirmed (${data.suggestedRequirements.length})`);
+    for (const s of data.suggestedRequirements) {
+      writeWrapped(`[${s.id || 'S'}] ${s.title} (AI Suggestion)`, { fontSize: 10, bold: true, color: [109, 40, 217] });
+      if (s.rationale) {
+        writeWrapped(`Rationale: ${s.rationale}`, { fontSize: 9.5, indent: 12, color: [71, 85, 105] });
+      }
+    }
+  }
+
+  if (data.contradictions.length > 0) {
+    writeSectionTitle(`Detected Contradictions (${data.contradictions.length})`);
+    for (const c of data.contradictions) {
+      writeWrapped(`[${c.id || 'C'}] ${c.title || 'Conflict'}: ${c.description || ''}`, {
+        fontSize: 10,
+        bold: true,
+        color: [190, 18, 60],
+      });
+      if (c.clarificationQuestion) {
+        writeWrapped(`Clarification: ${c.clarificationQuestion}`, { fontSize: 9.5, indent: 12 });
+      }
+    }
+  }
+
+  if (data.doNotAssume.length > 0) {
+    writeSectionTitle(`Do Not Assume (${data.doNotAssume.length})`);
+    for (const item of data.doNotAssume) {
+      writeWrapped(`- ${item}`, { fontSize: 10 });
+    }
+  }
+
+  if (data.developerRisks.length > 0) {
+    writeSectionTitle(`Developer Risks (${data.developerRisks.length})`);
+    for (const rk of data.developerRisks) {
+      writeWrapped(`- [${rk.severity || 'MEDIUM'}] ${rk.title}: ${rk.detail || ''}`, { fontSize: 10 });
+    }
+  }
+
   // 10. Acceptance Criteria & Assumptions (if present)
   if (data.assumptions.length > 0) {
     writeSectionTitle(`8. Identified Assumptions (${data.assumptions.length})`);
@@ -340,6 +388,40 @@ export async function generateDocxBytes(analysis, options = {}) {
       children.push(
         body(`${marker} [${d.id}] ${d.title?.trim() || 'Untitled deliverable'} — ${statusLabel}`)
       );
+    }
+  }
+
+  if (data.suggestedRequirements.length > 0) {
+    children.push(heading(`AI Suggested Requirements — Not Client Confirmed (${data.suggestedRequirements.length})`));
+    for (const s of data.suggestedRequirements) {
+      children.push(body(`[${s.id || 'S'}] ${s.title} (AI Suggestion)`, { bold: true }));
+      if (s.rationale) {
+        children.push(body(`Rationale: ${s.rationale}`, { italics: true }));
+      }
+    }
+  }
+
+  if (data.contradictions.length > 0) {
+    children.push(heading(`Detected Contradictions (${data.contradictions.length})`));
+    for (const c of data.contradictions) {
+      children.push(body(`[${c.id || 'C'}] ${c.title || 'Conflict'}: ${c.description || ''}`, { bold: true }));
+      if (c.clarificationQuestion) {
+        children.push(body(`Clarification: ${c.clarificationQuestion}`, { italics: true }));
+      }
+    }
+  }
+
+  if (data.doNotAssume.length > 0) {
+    children.push(heading(`Do Not Assume (${data.doNotAssume.length})`));
+    for (const item of data.doNotAssume) {
+      children.push(body(`• ${item}`));
+    }
+  }
+
+  if (data.developerRisks.length > 0) {
+    children.push(heading(`Developer Risks (${data.developerRisks.length})`));
+    for (const rk of data.developerRisks) {
+      children.push(body(`• [${rk.severity || 'MEDIUM'}] ${rk.title}: ${rk.detail || ''}`));
     }
   }
 
